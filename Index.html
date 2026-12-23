@@ -1,0 +1,1831 @@
+```html
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Spark & Hunt: Pocket Card Catcher</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background: linear-gradient(160deg, #eff6ff 0%, #f8fafc 45%, #fefce8 100%);
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+
+        .holo-card {
+            position: relative;
+            overflow: hidden;
+            transition: transform 0.22s ease, box-shadow 0.22s ease;
+        }
+
+        .holo-card:hover {
+            transform: translateY(-4px) scale(1.02);
+        }
+
+        .holo-shimmer::after {
+            content: "";
+            position: absolute;
+            inset: -120% -60%;
+            background: linear-gradient(
+                115deg,
+                transparent 35%,
+                rgba(255, 255, 255, 0.55) 48%,
+                rgba(255, 255, 255, 0.12) 55%,
+                transparent 68%
+            );
+            transform: rotate(12deg);
+            animation: holoSweep 3.2s infinite ease-in-out;
+            pointer-events: none;
+        }
+
+        @keyframes holoSweep {
+            0% { transform: translateX(-65%) rotate(12deg); }
+            60% { transform: translateX(65%) rotate(12deg); }
+            100% { transform: translateX(65%) rotate(12deg); }
+        }
+
+        @keyframes popIn {
+            0% { opacity: 0; transform: scale(0.82) translateY(14px); }
+            100% { opacity: 1; transform: scale(1) translateY(0); }
+        }
+
+        .pop-in {
+            animation: popIn 0.34s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        }
+
+        #huntCanvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            touch-action: none;
+        }
+    </style>
+</head>
+<body class="text-slate-800 antialiased selection:bg-amber-200">
+    <!-- Top Header & Navigation -->
+    <header class="sticky top-0 z-30 bg-white/90 backdrop-blur-md border-b border-slate-200/80 shadow-xs">
+        <div class="max-w-6xl mx-auto px-3 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-2 sm:gap-4">
+            <div class="flex items-center gap-2.5">
+                <div class="w-10 h-10 rounded-2xl bg-gradient-to-br from-amber-400 via-yellow-300 to-sky-400 flex items-center justify-center shadow-md border border-white text-xl">
+                    ⚡
+                </div>
+                <div>
+                    <div class="flex items-center gap-2">
+                        <h1 class="text-base sm:text-xl font-black tracking-tight text-slate-900">
+                            Spark &amp; Hunt
+                        </h1>
+                        <span id="worldBadge" class="text-[11px] font-extrabold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-300">
+                            World 1
+                        </span>
+                    </div>
+                    <p class="text-[11px] sm:text-xs text-slate-500 font-medium">
+                        Costume Packs, AR Hunt &amp; Wanted Board
+                    </p>
+                </div>
+            </div>
+
+            <!-- Stats & World Switcher -->
+            <div class="flex items-center gap-2 sm:gap-3">
+                <button
+                    id="worldToggleBtn"
+                    type="button"
+                    class="hidden px-3 py-1.5 rounded-xl text-xs font-extrabold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 transition cursor-pointer"
+                >
+                    Switch World
+                </button>
+
+                <button
+                    id="musicToggleBtn"
+                    type="button"
+                    aria-label="Toggle Soundtrack"
+                    title="Toggle Background Soundtrack"
+                    class="px-3 py-1.5 rounded-xl text-xs font-extrabold bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 transition cursor-pointer"
+                >
+                    🎵 Music On
+                </button>
+
+                <div class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 font-extrabold text-xs sm:text-sm">
+                    <span>🪙</span>
+                    <span id="coinCount">120</span>
+                </div>
+
+                <div class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sky-50 border border-sky-200 text-sky-900 font-extrabold text-xs sm:text-sm">
+                    <span>🃏</span>
+                    <span id="unlockedCount">0/60</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Mode Navigation Tabs -->
+        <div class="max-w-6xl mx-auto px-3 sm:px-6 pb-2.5 flex items-center gap-2 overflow-x-auto">
+            <button
+                id="tabPacks"
+                type="button"
+                class="flex-1 sm:flex-none px-4 py-2 rounded-xl text-xs sm:text-sm font-extrabold bg-slate-900 text-white shadow-xs transition cursor-pointer whitespace-nowrap"
+            >
+                ✨ Booster Packs
+            </button>
+            <button
+                id="tabHunt"
+                type="button"
+                class="flex-1 sm:flex-none px-4 py-2 rounded-xl text-xs sm:text-sm font-extrabold bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 transition cursor-pointer whitespace-nowrap"
+            >
+                🎯 Wild Hunt
+            </button>
+            <button
+                id="tabWanted"
+                type="button"
+                class="flex-1 sm:flex-none px-4 py-2 rounded-xl text-xs sm:text-sm font-extrabold bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 transition cursor-pointer whitespace-nowrap"
+            >
+                📌 Wanted Board
+            </button>
+            <button
+                id="tabLeaderboard"
+                type="button"
+                class="flex-1 sm:flex-none px-4 py-2 rounded-xl text-xs sm:text-sm font-extrabold bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 transition cursor-pointer whitespace-nowrap"
+            >
+                🏆 Leaderboard
+            </button>
+        </div>
+    </header>
+
+    <!-- Toast / Message Banner -->
+    <div id="statusBanner" class="max-w-6xl mx-auto px-3 sm:px-6 pt-3 hidden">
+        <div id="statusBannerInner" class="px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-bold flex items-center justify-between gap-3 border shadow-xs">
+            <span id="statusBannerText"></span>
+            <button id="closeBannerBtn" type="button" class="text-xs font-black opacity-70 hover:opacity-100 cursor-pointer">✕</button>
+        </div>
+    </div>
+
+    <!-- Main Game Container -->
+    <main class="max-w-6xl mx-auto px-3 sm:px-6 py-5 sm:py-7 space-y-6">
+        <!-- SECTION 1: BOOSTER PACKS -->
+        <section id="sectionPacks" class="space-y-6">
+            <div class="bg-white/90 border border-slate-200/90 rounded-3xl p-4 sm:p-6 shadow-sm flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                <div>
+                    <h2 id="packSectionTitle" class="text-lg sm:text-2xl font-black text-slate-900">
+                        Opening Results — World 1 Pack
+                    </h2>
+                    <p id="packSectionDesc" class="text-xs sm:text-sm text-slate-600 mt-0.5">
+                        Unlock all 12 cards in each world to advance through Worlds 1–5 (1/231 ultra-rare pulls in Worlds 3–5!).
+                    </p>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-2.5 w-full sm:w-auto">
+                    <button
+                        id="openPackBtn"
+                        type="button"
+                        class="flex-1 sm:flex-none px-5 py-3 rounded-2xl font-black text-xs sm:text-sm text-slate-900 bg-gradient-to-r from-amber-300 via-yellow-300 to-sky-300 hover:brightness-105 active:scale-[0.99] shadow-md border border-white transition cursor-pointer"
+                    >
+                        🎁 Open Pack (30 🪙)
+                    </button>
+                    <button
+                        id="nextPackBtn"
+                        type="button"
+                        class="px-4 py-3 rounded-2xl font-extrabold text-xs sm:text-sm bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-200 transition cursor-pointer"
+                    >
+                        Next ↻
+                    </button>
+                </div>
+            </div>
+
+            <!-- Horizontal Pack Opening Row -->
+            <div id="packResultsContainer" class="bg-white/75 border border-slate-200/80 rounded-3xl p-4 sm:p-6 shadow-xs">
+                <div id="packCardsRow" class="flex flex-row items-stretch justify-start sm:justify-center gap-3 sm:gap-5 overflow-x-auto pb-2 min-h-[260px]">
+                    <!-- Cards rendered here horizontally -->
+                </div>
+            </div>
+        </section>
+
+        <!-- SECTION 2: WILD HUNT MINI-GAME -->
+        <section id="sectionHunt" class="hidden space-y-4">
+            <div class="bg-white/90 border border-slate-200/90 rounded-3xl p-4 sm:p-5 shadow-sm flex flex-wrap items-center justify-between gap-3">
+                <div>
+                    <h2 class="text-lg sm:text-xl font-black text-slate-900">AR Wild Hunt</h2>
+                    <p class="text-xs sm:text-sm text-slate-600">
+                        Hold your hand up in AR to attract Pokémon, and tap or click them before time runs out!
+                    </p>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-2 sm:gap-3">
+                    <button
+                        id="arCameraBtn"
+                        type="button"
+                        class="px-3 py-2 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 font-extrabold text-xs sm:text-sm transition cursor-pointer"
+                    >
+                        📷 AR Camera
+                    </button>
+                    <div class="px-3 py-1.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 font-extrabold text-xs sm:text-sm">
+                        ⏱️ <span id="huntTimer">30</span>s
+                    </div>
+                    <div class="px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 font-extrabold text-xs sm:text-sm">
+                        ⭐ <span id="huntScore">0</span>
+                    </div>
+                    <button
+                        id="startHuntBtn"
+                        type="button"
+                        class="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-extrabold text-xs sm:text-sm shadow-xs transition cursor-pointer"
+                    >
+                        Start Hunt
+                    </button>
+                </div>
+            </div>
+
+            <div class="relative w-full h-[380px] sm:h-[460px] rounded-3xl overflow-hidden border border-slate-300/80 shadow-md bg-gradient-to-b from-sky-100 via-emerald-50 to-amber-100">
+                <video
+                    id="arCameraVideo"
+                    autoplay
+                    playsinline
+                    muted
+                    class="hidden absolute inset-0 w-full h-full object-cover"
+                ></video>
+                <canvas id="huntCanvas" class="relative z-10"></canvas>
+            </div>
+        </section>
+
+        <!-- SECTION 3: WANTED BOARD -->
+        <section id="sectionWanted" class="hidden space-y-4">
+            <div class="bg-white/90 border border-slate-200/90 rounded-3xl p-4 sm:p-6 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                    <h2 class="text-lg sm:text-2xl font-black text-slate-900">Wanted Pokémon Board</h2>
+                    <p id="wantedSubtitle" class="text-xs sm:text-sm text-slate-600">
+                        Track every creature &amp; pin in the active world.
+                    </p>
+                </div>
+                <div id="worldProgressPill" class="px-3.5 py-2 rounded-2xl bg-slate-100 text-slate-800 font-extrabold text-xs sm:text-sm border border-slate-200 self-start sm:self-auto">
+                    0 / 12 Unlocked
+                </div>
+            </div>
+
+            <div id="wantedGrid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3 sm:gap-4">
+                <!-- Wanted cards rendered here -->
+            </div>
+        </section>
+
+        <!-- SECTION 4: LEADERBOARD -->
+        <section id="sectionLeaderboard" class="hidden space-y-4">
+            <div class="bg-white/90 border border-slate-200/90 rounded-3xl p-4 sm:p-6 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                <div>
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <h2 class="text-lg sm:text-2xl font-black text-slate-900">Player Leaderboard</h2>
+                        <span id="playerRankBadge" class="text-xs font-black px-2.5 py-0.5 rounded-full bg-amber-200 text-amber-900 border border-amber-300">
+                            Rank #7
+                        </span>
+                    </div>
+                    <p class="text-xs sm:text-sm text-slate-600 mt-0.5">
+                        Compare your player card count against other players and customize your player name.
+                    </p>
+                </div>
+
+                <!-- Player Profile Editor -->
+                <div class="flex flex-wrap sm:flex-nowrap items-center gap-2 bg-slate-50 border border-slate-200 rounded-2xl p-2">
+                    <select
+                        id="playerAvatarSelect"
+                        aria-label="Player Avatar"
+                        class="px-2.5 py-2 rounded-xl bg-white border border-slate-200 text-base font-bold cursor-pointer"
+                    >
+                        <option value="⚡">⚡</option>
+                        <option value="🧢">🧢</option>
+                        <option value="🌟">🌟</option>
+                        <option value="👑">👑</option>
+                        <option value="🦊">🦊</option>
+                        <option value="🔥">🔥</option>
+                        <option value="🌊">🌊</option>
+                        <option value="🎮">🎮</option>
+                    </select>
+                    <input
+                        id="playerNameInput"
+                        type="text"
+                        maxlength="18"
+                        placeholder="Your Player Name"
+                        class="w-36 sm:w-44 px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs sm:text-sm font-extrabold text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-300"
+                    />
+                    <button
+                        id="savePlayerBtn"
+                        type="button"
+                        class="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-extrabold transition cursor-pointer shrink-0"
+                    >
+                        Save
+                    </button>
+                </div>
+            </div>
+
+            <div class="bg-white/90 border border-slate-200/90 rounded-3xl p-4 sm:p-6 shadow-sm">
+                <div id="leaderboardList" class="space-y-2.5">
+                    <!-- Player leaderboard rows rendered here -->
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <script>
+        // Card catalogs for Worlds 1 to 5
+        const CARD_CATALOG_W1 = [
+            { id: 'w1_01', name: 'Pikachu Pop Star', emoji: '⚡', costume: '🎤', hatType: 'popstar', img: 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/25.png', rarity: 'Common', bg: 'from-yellow-200 via-amber-100 to-pink-100', hp: 60 },
+            { id: 'w1_02', name: 'Pikachu Libre', emoji: '⚡', costume: '🤼', hatType: 'libre', img: 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/25.png', rarity: 'Rare', bg: 'from-amber-200 via-orange-100 to-rose-100', hp: 80 },
+            { id: 'w1_03', name: 'Pikachu Aloha', emoji: '⚡', costume: '🌺', hatType: 'aloha', img: 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/25.png', rarity: 'Common', bg: 'from-cyan-100 via-yellow-100 to-emerald-100', hp: 70 },
+            { id: 'w1_04', name: 'Balloon Pikachu', emoji: '🎈', costume: '⚡', hatType: 'balloon', img: 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/25.png', rarity: 'Rare', bg: 'from-sky-200 via-indigo-100 to-pink-100', hp: 70 },
+            { id: 'w1_05', name: 'Ranger Pikachu', emoji: '🤠', costume: '⚡', hatType: 'ranger', img: 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/25.png', rarity: 'Rare', bg: 'from-amber-200 via-yellow-100 to-lime-100', hp: 80 },
+            { id: 'w1_06', name: 'Rocker Pikachu', emoji: '🎸', costume: '⚡', hatType: 'rocker', img: 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/25.png', rarity: 'Ultra', bg: 'from-purple-200 via-fuchsia-100 to-amber-100', hp: 90 },
+            { id: 'w1_07', name: 'Festive Pikachu', emoji: '🎀', costume: '⚡', hatType: 'festive', img: 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/25.png', rarity: 'Rare', bg: 'from-rose-200 via-amber-100 to-yellow-100', hp: 70 },
+            { id: 'w1_08', name: 'Rayquaza Hat Pika', emoji: '🐉', costume: '⚡', hatType: 'rayquaza', img: 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/25.png', rarity: 'Ultra', bg: 'from-emerald-200 via-teal-100 to-yellow-100', hp: 100 },
+            { id: 'w1_09', name: 'Umbreon Cap Pika', emoji: '🌙', costume: '⚡', hatType: 'umbreon', img: 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/25.png', rarity: 'Ultra', bg: 'from-indigo-200 via-slate-100 to-amber-100', hp: 100 },
+            { id: 'w1_10', name: 'Charizard Hat Pika', emoji: '🔥', costume: '⚡', hatType: 'charizard', img: 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/25.png', rarity: 'Shiny', bg: 'from-orange-300 via-amber-200 to-yellow-200', hp: 110 },
+            { id: 'w1_11', name: 'AR Eevee', emoji: '🦊', costume: '✨', img: 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/133.png', rarity: 'Common', bg: 'from-amber-100 via-orange-100 to-stone-100', hp: 70 },
+            { id: 'w1_12', name: 'G-Max Venusaur', emoji: '🌿', costume: '💥', img: 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/3.png', rarity: 'Shiny', bg: 'from-emerald-300 via-lime-200 to-teal-200', hp: 160 }
+        ];
+
+        const CARD_CATALOG_W2 = [
+            { id: 'w2_01', name: 'Solgaleo Pin', emoji: '🦁', costume: '☀️', img: 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/791.png', rarity: 'Ultra', bg: 'from-amber-200 via-orange-100 to-yellow-100', textLight: false, hp: 150 },
+            { id: 'w2_02', name: 'Shiny Charizard', emoji: '🔥', costume: '✨', img: 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/shiny/6.png', rarity: 'Shiny', bg: 'from-slate-800 via-zinc-700 to-stone-800', textLight: true, hp: 150 },
+            { id: 'w2_03', name: 'Shades Blastoise', emoji: '🕶️', costume: '💧', img: 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/9.png', rarity: 'Rare', bg: 'from-sky-200 via-blue-100 to-cyan-100', textLight: false, hp: 140 },
+            { id: 'w2_04', name: 'G-Max Butterfree', emoji: '🦋', costume: '✨', img: 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/12.png', rarity: 'Rare', bg: 'from-cyan-200 via-teal-100 to-pink-100', textLight: false, hp: 110 },
+            { id: 'w2_05', name: 'Alolan Raichu', emoji: '🏄', costume: '⚡', hatType: 'aloha', img: 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/10100.png', rarity: 'Rare', bg: 'from-amber-200 via-yellow-100 to-orange-100', textLight: false, hp: 100 },
+            { id: 'w2_06', name: 'G-Max Machamp', emoji: '💪', costume: '💥', img: 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/68.png', rarity: 'Ultra', bg: 'from-rose-200 via-orange-100 to-amber-100', textLight: false, hp: 160 },
+            { id: 'w2_07', name: 'Galarian Weezing', emoji: '🎩', costume: '💨', img: 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/10167.png', rarity: 'Common', bg: 'from-slate-200 via-zinc-100 to-stone-200', textLight: false, hp: 100 },
+            { id: 'w2_08', name: 'Cap Ditto', emoji: '🧢', costume: '✨', img: 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/132.png', rarity: 'Common', bg: 'from-purple-200 via-fuchsia-100 to-pink-100', textLight: false, hp: 80 },
+            { id: 'w2_09', name: 'Bowtie Dragonite', emoji: '🎀', costume: '🐉', img: 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/149.png', rarity: 'Ultra', bg: 'from-amber-200 via-yellow-100 to-emerald-100', textLight: false, hp: 150 },
+            { id: 'w2_10', name: 'Espeon Charm', emoji: '🔮', costume: '✨', img: 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/196.png', rarity: 'Rare', bg: 'from-purple-200 via-violet-100 to-pink-100', textLight: false, hp: 110 },
+            { id: 'w2_11', name: 'Shiny Umbreon', emoji: '🌙', costume: '✨', img: 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/shiny/197.png', rarity: 'Shiny', bg: 'from-slate-800 via-blue-900 to-cyan-800', textLight: true, hp: 140 },
+            { id: 'w2_12', name: 'London Pin', emoji: '📍', costume: '🇬🇧', img: 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/10096.png', rarity: 'Mythic', bg: 'from-red-200 via-amber-100 to-blue-200', textLight: false, hp: 100 }
+        ];
+
+        const CARD_CATALOG_W3 = [
+            { id: 'w3_01', name: 'Blue Top Hat Pika', emoji: '🎩', costume: '⚡', hatType: 'tophat_blue', img: 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/25.png', rarity: 'Common', bg: 'from-sky-200 via-slate-100 to-amber-100', textLight: false, hp: 80 },
+            { id: 'w3_02', name: 'Goggle Top Hat Pika', emoji: '🥽', costume: '🎩', hatType: 'tophat_goggle', img: 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/25.png', rarity: 'Rare', bg: 'from-amber-200 via-stone-100 to-orange-100', textLight: false, hp: 90 },
+            { id: 'w3_03', name: 'Gold Top Hat Pika', emoji: '✨', costume: '🎩', hatType: 'tophat_gold', img: 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/25.png', rarity: 'Ultra', bg: 'from-yellow-200 via-amber-100 to-slate-100', textLight: false, hp: 100 },
+            { id: 'w3_04', name: 'Snorkel Suit Pika', emoji: '🤿', costume: '🌊', hatType: 'snorkel', img: 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/25.png', rarity: 'Rare', bg: 'from-cyan-200 via-sky-100 to-blue-100', textLight: false, hp: 85 },
+            { id: 'w3_05', name: 'Red-Black Balloon Pika', emoji: '🎈', costume: '🖤', hatType: 'balloon_dark', img: 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/25.png', rarity: 'Rare', bg: 'from-rose-200 via-slate-100 to-amber-100', textLight: false, hp: 75 },
+            { id: 'w3_06', name: 'Teal Balloon Pika', emoji: '🎈', costume: '🌿', hatType: 'balloon_teal', img: 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/25.png', rarity: 'Common', bg: 'from-teal-200 via-emerald-100 to-yellow-100', textLight: false, hp: 75 },
+            { id: 'w3_07', name: 'Crown Sparkle Pika', emoji: '👑', costume: '✨', hatType: 'crown', img: 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/25.png', rarity: 'Ultra', bg: 'from-pink-200 via-amber-100 to-yellow-100', textLight: false, hp: 95 },
+            { id: 'w3_08', name: '5th Anniv Balloon Pika', emoji: '🎈', costume: '5️⃣', hatType: 'balloon_5', img: 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/25.png', rarity: 'Shiny', bg: 'from-pink-200 via-sky-100 to-amber-100', textLight: false, hp: 100 },
+            { id: 'w3_09', name: 'Explorer Beanie Pika', emoji: '🎒', costume: '⚡', hatType: 'beanie', img: 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/25.png', rarity: 'Common', bg: 'from-stone-200 via-amber-100 to-yellow-100', textLight: false, hp: 80 },
+            { id: 'w3_10', name: 'Party Hat Pika', emoji: '🎉', costume: '🎊', hatType: 'party', img: 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/25.png', rarity: 'Rare', bg: 'from-purple-200 via-pink-100 to-amber-100', textLight: false, hp: 85 },
+            { id: 'w3_11', name: 'Safari Sunhat Pika', emoji: '🕶️', costume: '🌴', hatType: 'safari', img: 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/25.png', rarity: 'Shiny', bg: 'from-lime-200 via-amber-100 to-stone-100', textLight: false, hp: 110 },
+            { id: 'w3_12', name: 'Red Cap Champion Pika', emoji: '🧢', costume: '🏆', hatType: 'cap_red', img: 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/25.png', rarity: 'Mythic', bg: 'from-red-200 via-amber-100 to-yellow-200', textLight: false, hp: 150 }
+        ];
+
+        const CARD_CATALOG_W4 = [
+            { id: 'w4_01', name: 'Visor Medal Pika', emoji: '🏅', costume: '⚡', hatType: 'visor', img: 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/25.png', rarity: 'Common', bg: 'from-emerald-200 via-slate-100 to-amber-100', textLight: false, hp: 80 },
+            { id: 'w4_02', name: 'G-Max Spark Pika', emoji: '💥', costume: '⚡', hatType: 'crown', img: 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/25.png', rarity: 'Rare', bg: 'from-rose-200 via-amber-100 to-yellow-100', textLight: false, hp: 100 },
+            { id: 'w4_03', name: 'Ruby Beanie Medal Pika', emoji: '🏅', costume: '❤️', hatType: 'beanie_red', img: 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/25.png', rarity: 'Rare', bg: 'from-red-200 via-rose-100 to-slate-100', textLight: false, hp: 85 },
+            { id: 'w4_04', name: 'Astronaut Suit Pika', emoji: '🚀', costume: '🌕', hatType: 'space', img: 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/25.png', rarity: 'Ultra', bg: 'from-indigo-200 via-slate-100 to-sky-100', textLight: false, hp: 110 },
+            { id: 'w4_05', name: 'Cobalt Afro Pika', emoji: '🕺', costume: '🎶', hatType: 'afro_blue', img: 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/25.png', rarity: 'Common', bg: 'from-blue-200 via-indigo-100 to-amber-100', textLight: false, hp: 80 },
+            { id: 'w4_06', name: 'Crimson Hood Pika', emoji: '🏮', costume: '🎎', hatType: 'hood_red', img: 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/25.png', rarity: 'Rare', bg: 'from-rose-200 via-amber-100 to-orange-100', textLight: false, hp: 90 },
+            { id: 'w4_07', name: 'Flame Afro Pika', emoji: '🔥', costume: '🎶', hatType: 'afro_orange', img: 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/25.png', rarity: 'Ultra', bg: 'from-orange-200 via-amber-100 to-rose-100', textLight: false, hp: 95 },
+            { id: 'w4_08', name: 'Sakura Afro Pika', emoji: '🌸', costume: '🎶', hatType: 'afro_pink', img: 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/25.png', rarity: 'Rare', bg: 'from-pink-200 via-rose-100 to-amber-100', textLight: false, hp: 90 },
+            { id: 'w4_09', name: 'Aqua Afro Pika', emoji: '🌊', costume: '🎶', hatType: 'afro_cyan', img: 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/25.png', rarity: 'Shiny', bg: 'from-cyan-200 via-sky-100 to-teal-100', textLight: false, hp: 105 },
+            { id: 'w4_10', name: 'Lunar Suit Pika', emoji: '🛸', costume: '✨', hatType: 'space', img: 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/25.png', rarity: 'Shiny', bg: 'from-violet-200 via-indigo-100 to-sky-100', textLight: false, hp: 115 },
+            { id: 'w4_11', name: 'Royal Festival Pika', emoji: '👑', costume: '🎇', hatType: 'festive', img: 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/25.png', rarity: 'Ultra', bg: 'from-amber-200 via-yellow-100 to-rose-100', textLight: false, hp: 120 },
+            { id: 'w4_12', name: 'Starlight Gala Pika', emoji: '🌟', costume: '💎', hatType: 'tophat_gold', img: 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/25.png', rarity: 'Mythic', bg: 'from-amber-300 via-yellow-200 to-pink-200', textLight: false, hp: 160 }
+        ];
+
+        const CARD_CATALOG_W5 = [
+            { id: 'w5_01', name: 'Dojo Headband Pika', emoji: '🥋', costume: '⚡', hatType: 'headband', img: 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/25.png', rarity: 'Common', bg: 'from-amber-200 via-yellow-100 to-stone-100', textLight: false, hp: 85 },
+            { id: 'w5_02', name: 'Ranch Hat Pika', emoji: '🤠', costume: '🌾', hatType: 'ranger', img: 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/25.png', rarity: 'Rare', bg: 'from-amber-200 via-orange-100 to-sky-100', textLight: false, hp: 90 },
+            { id: 'w5_03', name: 'Side Cap Pika', emoji: '🧢', costume: '⚡', hatType: 'sidecap', img: 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/25.png', rarity: 'Common', bg: 'from-yellow-200 via-amber-100 to-slate-100', textLight: false, hp: 80 },
+            { id: 'w5_04', name: 'Biker Jacket Pika', emoji: '🧥', costume: '🖤', hatType: 'rocker', img: 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/25.png', rarity: 'Rare', bg: 'from-slate-300 via-zinc-100 to-amber-100', textLight: false, hp: 95 },
+            { id: 'w5_05', name: 'Captain Visor Pika', emoji: '⚓', costume: '🌊', hatType: 'captain', img: 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/25.png', rarity: 'Ultra', bg: 'from-sky-200 via-blue-100 to-slate-100', textLight: false, hp: 105 },
+            { id: 'w5_06', name: 'Blue Crest Cap Pika', emoji: '🧢', costume: '🔷', hatType: 'cap_blue', img: 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/25.png', rarity: 'Rare', bg: 'from-blue-200 via-sky-100 to-slate-100', textLight: false, hp: 90 },
+            { id: 'w5_07', name: 'Crimson Crest Cap Pika', emoji: '🧢', costume: '🔶', hatType: 'cap_crimson', img: 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/25.png', rarity: 'Rare', bg: 'from-red-200 via-amber-100 to-slate-100', textLight: false, hp: 90 },
+            { id: 'w5_08', name: 'Gold Crest Cap Pika', emoji: '🧢', costume: '✨', hatType: 'cap_gold', img: 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/25.png', rarity: 'Ultra', bg: 'from-amber-200 via-yellow-100 to-emerald-100', textLight: false, hp: 110 },
+            { id: 'w5_09', name: 'Pastel Balloon Pika', emoji: '🎈', costume: '🌈', hatType: 'balloon_5', img: 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/25.png', rarity: 'Shiny', bg: 'from-pink-200 via-cyan-100 to-yellow-100', textLight: false, hp: 105 },
+            { id: 'w5_10', name: 'Noir Top Hat Pika', emoji: '🎩', costume: '✨', hatType: 'tophat_blue', img: 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/25.png', rarity: 'Shiny', bg: 'from-slate-800 via-slate-700 to-amber-900', textLight: true, hp: 125 },
+            { id: 'w5_11', name: 'Professor Lab Pika', emoji: '🎓', costume: '🔬', hatType: 'festive', img: 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/25.png', rarity: 'Ultra', bg: 'from-emerald-200 via-teal-100 to-amber-100', textLight: false, hp: 120 },
+            { id: 'w5_12', name: 'Grandmaster Hat Pika', emoji: '👑', costume: '⚡', hatType: 'cap_red', img: 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/25.png', rarity: 'Mythic', bg: 'from-amber-300 via-rose-200 to-indigo-200', textLight: false, hp: 180 }
+        ];
+
+        const WORLD_CATALOGS = {
+            1: CARD_CATALOG_W1,
+            2: CARD_CATALOG_W2,
+            3: CARD_CATALOG_W3,
+            4: CARD_CATALOG_W4,
+            5: CARD_CATALOG_W5
+        };
+
+        const RARE_1_IN_231_IDS = {
+            3: 'w3_12',
+            4: 'w4_12',
+            5: 'w5_12'
+        };
+
+        const LOCAL_STORAGE_KEY = 'spark_and_hunt_save_v1';
+
+        const state = {
+            world: 1,
+            unlockedWorlds: [1],
+            coins: 120,
+            collection: {},
+            lastPack: [],
+            activeTab: 'packs',
+            player: {
+                name: 'Player 1',
+                handle: '@player01',
+                avatar: '⚡'
+            }
+        };
+
+        const PLAYER_LEADERBOARD = [
+            { id: 'p_1', name: 'SkyRider_99', handle: '@skyrider99', avatar: '👑', baseCards: 76, uniqueCards: 29, world: 5 },
+            { id: 'p_2', name: 'VoltCollector', handle: '@voltcollector', avatar: '⚡', baseCards: 54, uniqueCards: 22, world: 4 },
+            { id: 'p_3', name: 'PinHunter_UK', handle: '@pinhunteruk', avatar: '🇬🇧', baseCards: 41, uniqueCards: 17, world: 3 },
+            { id: 'p_4', name: 'BubblePop', handle: '@bubblepop', avatar: '🎈', baseCards: 29, uniqueCards: 13, world: 3 },
+            { id: 'p_5', name: 'StarlightAce', handle: '@starlightace', avatar: '🌟', baseCards: 19, uniqueCards: 9, world: 2 },
+            { id: 'p_6', name: 'DeckRookie', handle: '@deckrookie', avatar: '🧢', baseCards: 10, uniqueCards: 6, world: 2 }
+        ];
+
+        // Web Audio API background soundtrack synthesizer
+        const soundtrack = {
+            ctx: null,
+            masterGain: null,
+            enabled: true,
+            step: 0,
+            timerId: null,
+            melody: [
+                523.25, 0, 659.25, 783.99, 880.00, 783.99, 659.25, 587.33,
+                523.25, 659.25, 587.33, 440.00, 493.88, 587.33, 659.25, 0,
+                698.46, 0, 880.00, 1046.50, 987.77, 880.00, 783.99, 659.25,
+                587.33, 659.25, 783.99, 659.25, 587.33, 523.25, 493.88, 523.25
+            ],
+            bass: [
+                261.63, 0, 392.00, 0, 220.00, 0, 329.63, 0,
+                174.61, 0, 261.63, 0, 196.00, 0, 293.66, 0,
+                174.61, 0, 261.63, 0, 220.00, 0, 329.63, 0,
+                196.00, 0, 293.66, 0, 196.00, 0, 261.63, 0
+            ],
+            ensureContext() {
+                if (!this.ctx) {
+                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                    if (!AudioCtx) return false;
+                    this.ctx = new AudioCtx();
+                    this.masterGain = this.ctx.createGain();
+                    this.masterGain.gain.value = 0.14;
+                    this.masterGain.connect(this.ctx.destination);
+                }
+                if (this.ctx.state === 'suspended') {
+                    this.ctx.resume().catch(() => {});
+                }
+                return true;
+            },
+            playTone(freq, durationSec, type = 'triangle', volume = 0.5, offsetSec = 0) {
+                if (!this.enabled || !freq || !this.ctx || !this.masterGain) return;
+                const now = this.ctx.currentTime + offsetSec;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = type;
+                osc.frequency.setValueAtTime(freq, now);
+
+                gain.gain.setValueAtTime(0.0001, now);
+                gain.gain.exponentialRampToValueAtTime(Math.max(0.001, volume), now + 0.015);
+                gain.gain.exponentialRampToValueAtTime(0.0001, now + Math.max(0.03, durationSec));
+
+                osc.connect(gain);
+                gain.connect(this.masterGain);
+                osc.start(now);
+                osc.stop(now + durationSec + 0.02);
+            },
+            tick() {
+                if (!this.enabled || !this.ctx || this.ctx.state !== 'running') return;
+                const idx = this.step % this.melody.length;
+                const stepSec = 0.21;
+                this.playTone(this.melody[idx], stepSec * 0.85, 'triangle', 0.45, 0);
+                this.playTone(this.bass[idx], stepSec * 1.4, 'sine', 0.55, 0);
+                this.step += 1;
+            },
+            start() {
+                if (!this.enabled) return;
+                if (!this.ensureContext()) return;
+                if (!this.timerId) {
+                    this.timerId = setInterval(() => this.tick(), 210);
+                }
+            },
+            updateButtonUI() {
+                const btn = document.getElementById('musicToggleBtn');
+                if (!btn) return;
+                if (this.enabled) {
+                    btn.textContent = '🎵 Music On';
+                    btn.className = 'px-3 py-1.5 rounded-xl text-xs font-extrabold bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 transition cursor-pointer';
+                } else {
+                    btn.textContent = '🔇 Muted';
+                    btn.className = 'px-3 py-1.5 rounded-xl text-xs font-extrabold bg-slate-100 hover:bg-slate-200 text-slate-600 border border-slate-200 transition cursor-pointer';
+                }
+            },
+            toggle() {
+                this.enabled = !this.enabled;
+                this.updateButtonUI();
+                if (this.enabled) {
+                    this.start();
+                    showBanner('Background soundtrack enabled!', 'info');
+                } else {
+                    showBanner('Background soundtrack muted.', 'info');
+                }
+            }
+        };
+
+        function formatPlayerHandle(name) {
+            const clean = String(name || 'player')
+                .toLowerCase()
+                .replace(/[^a-z0-9_]/g, '')
+                .slice(0, 14);
+            return `@${clean || 'player1'}`;
+        }
+
+        function saveLocalProgress() {
+            try {
+                const payload = {
+                    world: Number(state.world) || 1,
+                    unlockedWorlds: Array.isArray(state.unlockedWorlds) && state.unlockedWorlds.length
+                        ? state.unlockedWorlds.map(Number)
+                        : [1],
+                    coins: Number(state.coins) || 0,
+                    collection: { ...(state.collection || {}) },
+                    player: {
+                        name: String(state.player?.name || 'Player 1').slice(0, 18),
+                        handle: String(state.player?.handle || '@player01').slice(0, 20),
+                        avatar: String(state.player?.avatar || '⚡')
+                    },
+                    updatedAt: Date.now()
+                };
+                localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(payload));
+            } catch (err) {
+                console.warn('Could not save to localStorage:', err);
+            }
+        }
+
+        function loadLocalProgress() {
+            try {
+                const raw = localStorage.getItem(LOCAL_STORAGE_KEY);
+                if (!raw) return;
+                const data = JSON.parse(raw);
+                if (!data || typeof data !== 'object') return;
+
+                if (typeof data.world === 'number' && data.world >= 1 && data.world <= 5) {
+                    state.world = data.world;
+                }
+                if (Array.isArray(data.unlockedWorlds) && data.unlockedWorlds.length > 0) {
+                    state.unlockedWorlds = data.unlockedWorlds
+                        .map(w => Number(w))
+                        .filter(w => w >= 1 && w <= 5);
+                    if (!state.unlockedWorlds.includes(state.world)) {
+                        state.unlockedWorlds.push(state.world);
+                    }
+                }
+                if (typeof data.coins === 'number' && !Number.isNaN(data.coins)) {
+                    state.coins = Math.max(0, Math.floor(data.coins));
+                }
+                if (data.collection && typeof data.collection === 'object') {
+                    const cleanCollection = {};
+                    Object.entries(data.collection).forEach(([cardId, count]) => {
+                        const num = Number(count);
+                        if (num > 0) cleanCollection[cardId] = Math.floor(num);
+                    });
+                    state.collection = cleanCollection;
+                }
+                if (data.player && typeof data.player === 'object') {
+                    state.player = {
+                        name: String(data.player.name || 'Player 1').slice(0, 18),
+                        handle: String(data.player.handle || formatPlayerHandle(data.player.name || 'Player 1')),
+                        avatar: String(data.player.avatar || '⚡')
+                    };
+                }
+            } catch (err) {
+                console.warn('Could not load from localStorage:', err);
+            }
+        }
+
+        function savePlayerProfile() {
+            const nameInput = document.getElementById('playerNameInput');
+            const avatarSelect = document.getElementById('playerAvatarSelect');
+            const cleanName = (nameInput.value || '').trim().slice(0, 18) || 'Player 1';
+
+            state.player.name = cleanName;
+            state.player.handle = formatPlayerHandle(cleanName);
+            state.player.avatar = avatarSelect.value || '⚡';
+
+            saveLocalProgress();
+            renderLeaderboard();
+            showBanner(`Updated player profile to ${state.player.avatar} ${state.player.name}!`, 'success');
+        }
+
+        function getTotalUniqueCardsOwned(collectionObj = state.collection) {
+            return Object.values(collectionObj).filter(count => (Number(count) || 0) > 0).length;
+        }
+
+        function getTotalCardsOwned(collectionObj = state.collection) {
+            return Object.values(collectionObj).reduce((sum, count) => sum + (Number(count) || 0), 0);
+        }
+
+        function getCatalog(world = state.world) {
+            return WORLD_CATALOGS[world] || CARD_CATALOG_W1;
+        }
+
+        function isWorldComplete(world) {
+            const catalog = getCatalog(world);
+            return catalog.every(card => (state.collection[card.id] || 0) > 0);
+        }
+
+        function showBanner(message, tone = 'info') {
+            const banner = document.getElementById('statusBanner');
+            const inner = document.getElementById('statusBannerInner');
+            const text = document.getElementById('statusBannerText');
+
+            const tones = {
+                info: 'bg-sky-50 border-sky-200 text-sky-900',
+                success: 'bg-emerald-50 border-emerald-200 text-emerald-900',
+                warn: 'bg-amber-50 border-amber-200 text-amber-900',
+                mythic: 'bg-gradient-to-r from-amber-100 via-yellow-100 to-rose-100 border-amber-300 text-slate-900'
+            };
+
+            inner.className = `px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-bold flex items-center justify-between gap-3 border shadow-xs ${tones[tone] || tones.info}`;
+            text.textContent = message;
+            banner.classList.remove('hidden');
+        }
+
+        document.getElementById('closeBannerBtn').addEventListener('click', () => {
+            document.getElementById('statusBanner').classList.add('hidden');
+        });
+
+        function getCostumeHatBadge(card, sizeClass = 'w-9 h-7 sm:w-11 sm:h-8') {
+            if (!card || !card.hatType) return '';
+            const hatSvg = getPikachuHatSvg(card.hatType, sizeClass);
+            if (!hatSvg) return '';
+            return `
+                <span
+                    aria-hidden="true"
+                    class="pointer-events-none select-none inline-flex items-center justify-center drop-shadow-[0_2px_2px_rgba(0,0,0,0.35)]"
+                >${hatSvg}</span>
+            `;
+        }
+
+        function getPikachuHatSvg(hatType, sizeClass) {
+            switch (hatType) {
+                case 'popstar':
+                    return `<svg viewBox="0 0 64 40" class="${sizeClass}" fill="none"><path d="M14 28 C16 12, 48 12, 50 28 Z" fill="#f472b6" stroke="#be185d" stroke-width="2.5"/><rect x="10" y="26" width="44" height="6" rx="3" fill="#fde047" stroke="#ca8a04" stroke-width="2"/><circle cx="32" cy="12" r="4.5" fill="#38bdf8" stroke="#0284c7" stroke-width="1.5"/></svg>`;
+                case 'libre':
+                    return `<svg viewBox="0 0 64 40" class="${sizeClass}" fill="none"><path d="M12 29 C14 10, 50 10, 52 29 Z" fill="#dc2626" stroke="#7f1d1d" stroke-width="2.5"/><path d="M20 14 L26 27 M44 14 L38 27" stroke="#facc15" stroke-width="2.5" stroke-linecap="round"/><rect x="9" y="27" width="46" height="6" rx="3" fill="#facc15" stroke="#a16207" stroke-width="2"/></svg>`;
+                case 'aloha':
+                    return `<svg viewBox="0 0 64 40" class="${sizeClass}" fill="none"><ellipse cx="32" cy="27" rx="23" ry="5" fill="#fde68a" stroke="#d97706" stroke-width="2"/><path d="M18 26 C20 13, 44 13, 46 26 Z" fill="#38bdf8" stroke="#0369a1" stroke-width="2"/><circle cx="32" cy="24" r="4" fill="#fb7185"/><circle cx="32" cy="24" r="1.5" fill="#fef08a"/></svg>`;
+                case 'balloon':
+                    return `<svg viewBox="0 0 64 40" class="${sizeClass}" fill="none"><line x1="32" y1="22" x2="32" y2="37" stroke="#64748b" stroke-width="2"/><circle cx="20" cy="16" r="7" fill="#fb7185" stroke="#be123c" stroke-width="1.5"/><circle cx="32" cy="11" r="7.5" fill="#38bdf8" stroke="#0369a1" stroke-width="1.5"/><circle cx="44" cy="16" r="7" fill="#facc15" stroke="#ca8a04" stroke-width="1.5"/></svg>`;
+                case 'ranger':
+                    return `<svg viewBox="0 0 64 40" class="${sizeClass}" fill="none"><ellipse cx="32" cy="28" rx="25" ry="5.5" fill="#b45309" stroke="#78350f" stroke-width="2"/><path d="M18 27 L22 11 Q32 7 42 11 L46 27 Z" fill="#d97706" stroke="#78350f" stroke-width="2"/><rect x="20" y="22" width="24" height="4" fill="#92400e"/></svg>`;
+                case 'rocker':
+                    return `<svg viewBox="0 0 64 40" class="${sizeClass}" fill="none"><path d="M14 29 C16 11, 48 11, 50 29 Z" fill="#1e1b4b" stroke="#090d16" stroke-width="2.5"/><path d="M22 14 L26 22 L32 13 L38 22 L42 14" stroke="#e879f9" stroke-width="2.5" stroke-linejoin="round"/><rect x="10" y="27" width="44" height="5" rx="2.5" fill="#a855f7"/></svg>`;
+                case 'festive':
+                    return `<svg viewBox="0 0 64 40" class="${sizeClass}" fill="none"><path d="M15 29 C17 12, 47 12, 49 29 Z" fill="#e11d48" stroke="#881337" stroke-width="2"/><path d="M32 16 L20 9 L22 21 Z M32 16 L44 9 L42 21 Z" fill="#fda4af" stroke="#be123c" stroke-width="1.5"/><circle cx="32" cy="16" r="4" fill="#facc15"/></svg>`;
+                case 'rayquaza':
+                    return `<svg viewBox="0 0 64 40" class="${sizeClass}" fill="none"><path d="M15 30 C16 12, 48 12, 49 30 Z" fill="#16a34a" stroke="#14532d" stroke-width="2.5"/><path d="M21 15 L12 5 L26 12 Z M43 15 L52 5 L38 12 Z" fill="#facc15" stroke="#14532d" stroke-width="2"/><circle cx="25" cy="23" r="3" fill="#facc15"/><circle cx="39" cy="23" r="3" fill="#facc15"/></svg>`;
+                case 'umbreon':
+                    return `<svg viewBox="0 0 64 40" class="${sizeClass}" fill="none"><path d="M15 30 C16 12, 48 12, 49 30 Z" fill="#1e293b" stroke="#0f172a" stroke-width="2.5"/><path d="M22 15 L18 5 L28 13 Z M42 15 L46 5 L36 13 Z" fill="#38bdf8" stroke="#0f172a" stroke-width="2"/><ellipse cx="32" cy="22" rx="6" ry="4" fill="#38bdf8"/></svg>`;
+                case 'charizard':
+                    return `<svg viewBox="0 0 64 40" class="${sizeClass}" fill="none"><path d="M14 30 C16 11, 48 11, 50 30 Z" fill="#ea580c" stroke="#7c2d12" stroke-width="2.5"/><path d="M22 15 L15 4 L27 12 Z M42 15 L49 4 L37 12 Z" fill="#fdba74" stroke="#7c2d12" stroke-width="2"/><path d="M20 23 L26 26 M44 23 L38 26" stroke="#38bdf8" stroke-width="2.5" stroke-linecap="round"/></svg>`;
+                case 'tophat_blue':
+                    return `<svg viewBox="0 0 64 40" class="${sizeClass}" fill="none"><ellipse cx="32" cy="31" rx="24" ry="5" fill="#1e293b" stroke="#0f172a" stroke-width="2"/><rect x="18" y="9" width="28" height="22" rx="3" fill="#1e293b" stroke="#0f172a" stroke-width="2"/><rect x="18" y="23" width="28" height="5" fill="#2563eb"/></svg>`;
+                case 'tophat_goggle':
+                    return `<svg viewBox="0 0 64 40" class="${sizeClass}" fill="none"><ellipse cx="32" cy="31" rx="24" ry="5" fill="#27272a" stroke="#09090b" stroke-width="2"/><rect x="18" y="9" width="28" height="22" rx="3" fill="#27272a" stroke="#09090b" stroke-width="2"/><circle cx="26" cy="24" r="5" fill="#38bdf8" stroke="#dc2626" stroke-width="2"/><circle cx="38" cy="24" r="5" fill="#38bdf8" stroke="#dc2626" stroke-width="2"/></svg>`;
+                case 'tophat_gold':
+                    return `<svg viewBox="0 0 64 40" class="${sizeClass}" fill="none"><ellipse cx="32" cy="31" rx="24" ry="5" fill="#1e293b" stroke="#0f172a" stroke-width="2"/><rect x="18" y="9" width="28" height="22" rx="3" fill="#1e293b" stroke="#0f172a" stroke-width="2"/><rect x="18" y="23" width="28" height="5" fill="#facc15"/><circle cx="32" cy="25.5" r="2.5" fill="#ef4444"/></svg>`;
+                case 'snorkel':
+                    return `<svg viewBox="0 0 64 40" class="${sizeClass}" fill="none"><rect x="14" y="15" width="36" height="13" rx="6" fill="#0284c7" stroke="#0c4a6e" stroke-width="2"/><rect x="18" y="18" width="12" height="7" rx="2" fill="#bae6fd"/><rect x="34" y="18" width="12" height="7" rx="2" fill="#bae6fd"/><path d="M50 21 L57 21 L57 9" stroke="#facc15" stroke-width="3.5" stroke-linecap="round"/></svg>`;
+                case 'balloon_dark':
+                    return `<svg viewBox="0 0 64 40" class="${sizeClass}" fill="none"><line x1="32" y1="22" x2="32" y2="37" stroke="#475569" stroke-width="2"/><circle cx="20" cy="16" r="7" fill="#ef4444" stroke="#7f1d1d" stroke-width="1.5"/><circle cx="32" cy="11" r="7.5" fill="#1e293b" stroke="#090d16" stroke-width="1.5"/><circle cx="44" cy="16" r="7" fill="#fde68a" stroke="#b45309" stroke-width="1.5"/></svg>`;
+                case 'balloon_teal':
+                    return `<svg viewBox="0 0 64 40" class="${sizeClass}" fill="none"><line x1="32" y1="22" x2="32" y2="37" stroke="#475569" stroke-width="2"/><circle cx="20" cy="16" r="7" fill="#14b8a6" stroke="#115e59" stroke-width="1.5"/><circle cx="32" cy="11" r="7.5" fill="#0ea5e9" stroke="#0369a1" stroke-width="1.5"/><circle cx="44" cy="16" r="7" fill="#f97316" stroke="#9a3412" stroke-width="1.5"/></svg>`;
+                case 'crown':
+                    return `<svg viewBox="0 0 64 40" class="${sizeClass}" fill="none"><path d="M14 29 L17 13 L26 21 L32 10 L38 21 L47 13 L50 29 Z" fill="#facc15" stroke="#b45309" stroke-width="2" stroke-linejoin="round"/><circle cx="32" cy="24" r="2.5" fill="#ec4899"/></svg>`;
+                case 'balloon_5':
+                    return `<svg viewBox="0 0 64 40" class="${sizeClass}" fill="none"><line x1="32" y1="22" x2="32" y2="37" stroke="#64748b" stroke-width="2"/><circle cx="20" cy="16" r="7" fill="#f9a8d4" stroke="#be185d" stroke-width="1.5"/><circle cx="32" cy="11" r="7.5" fill="#93c5fd" stroke="#1d4ed8" stroke-width="1.5"/><circle cx="44" cy="16" r="7" fill="#fde047" stroke="#a16207" stroke-width="1.5"/><text x="32" y="14" text-anchor="middle" font-size="8" font-weight="900" fill="#1e293b">5</text></svg>`;
+                case 'beanie':
+                    return `<svg viewBox="0 0 64 40" class="${sizeClass}" fill="none"><path d="M15 28 C16 12, 48 12, 49 28 Z" fill="#cbd5e1" stroke="#475569" stroke-width="2"/><rect x="13" y="24" width="38" height="6" rx="3" fill="#94a3b8" stroke="#475569" stroke-width="1.5"/><circle cx="32" cy="10" r="4" fill="#f1f5f9" stroke="#475569" stroke-width="1.5"/></svg>`;
+                case 'beanie_red':
+                    return `<svg viewBox="0 0 64 40" class="${sizeClass}" fill="none"><path d="M15 28 C16 12, 48 12, 49 28 Z" fill="#ef4444" stroke="#991b1b" stroke-width="2"/><rect x="13" y="24" width="38" height="6" rx="3" fill="#dc2626" stroke="#991b1b" stroke-width="1.5"/><circle cx="32" cy="10" r="4.5" fill="#fecaca" stroke="#991b1b" stroke-width="1.5"/></svg>`;
+                case 'party':
+                    return `<svg viewBox="0 0 64 40" class="${sizeClass}" fill="none"><path d="M20 30 L32 8 L44 30 Z" fill="#a855f7" stroke="#6b21a8" stroke-width="2" stroke-linejoin="round"/><path d="M24 22 L40 19 M22 27 L42 25" stroke="#facc15" stroke-width="2"/><circle cx="32" cy="7" r="4" fill="#f472b6"/></svg>`;
+                case 'safari':
+                    return `<svg viewBox="0 0 64 40" class="${sizeClass}" fill="none"><ellipse cx="32" cy="27" rx="25" ry="5.5" fill="#84cc16" stroke="#3f6212" stroke-width="2"/><path d="M18 26 C20 12, 44 12, 46 26 Z" fill="#65a30d" stroke="#3f6212" stroke-width="2"/><rect x="19" y="21" width="26" height="4" fill="#365314"/></svg>`;
+                case 'cap_red':
+                    return `<svg viewBox="0 0 64 40" class="${sizeClass}" fill="none"><path d="M15 26 C16 12, 46 12, 47 26 Z" fill="#ef4444" stroke="#991b1b" stroke-width="2"/><path d="M15 25 L52 27" stroke="#ef4444" stroke-width="4" stroke-linecap="round"/><circle cx="31" cy="19" r="4" fill="#ffffff" stroke="#991b1b" stroke-width="1.5"/></svg>`;
+                case 'cap_blue':
+                    return `<svg viewBox="0 0 64 40" class="${sizeClass}" fill="none"><path d="M15 26 C16 12, 46 12, 47 26 Z" fill="#1e293b" stroke="#0f172a" stroke-width="2"/><path d="M15 25 L52 27" stroke="#1e293b" stroke-width="4" stroke-linecap="round"/><circle cx="31" cy="19" r="4" fill="#3b82f6"/></svg>`;
+                case 'cap_crimson':
+                    return `<svg viewBox="0 0 64 40" class="${sizeClass}" fill="none"><path d="M15 26 C16 12, 46 12, 47 26 Z" fill="#1e293b" stroke="#0f172a" stroke-width="2"/><path d="M15 25 L52 27" stroke="#1e293b" stroke-width="4" stroke-linecap="round"/><circle cx="31" cy="19" r="4" fill="#ef4444"/></svg>`;
+                case 'cap_gold':
+                    return `<svg viewBox="0 0 64 40" class="${sizeClass}" fill="none"><path d="M15 26 C16 12, 46 12, 47 26 Z" fill="#1e293b" stroke="#0f172a" stroke-width="2"/><path d="M15 25 L52 27" stroke="#1e293b" stroke-width="4" stroke-linecap="round"/><circle cx="31" cy="19" r="4" fill="#facc15"/></svg>`;
+                case 'visor':
+                    return `<svg viewBox="0 0 64 40" class="${sizeClass}" fill="none"><path d="M16 25 C17 15, 47 15, 48 25 Z" fill="#059669" stroke="#064e3b" stroke-width="2"/><path d="M14 25 L52 26" stroke="#10b981" stroke-width="4" stroke-linecap="round"/></svg>`;
+                case 'space':
+                    return `<svg viewBox="0 0 64 40" class="${sizeClass}" fill="none"><ellipse cx="32" cy="22" rx="18" ry="13" fill="#e0f2fe" stroke="#64748b" stroke-width="2.5"/><path d="M19 16 Q26 12 33 14" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round"/></svg>`;
+                case 'afro_blue':
+                    return `<svg viewBox="0 0 64 40" class="${sizeClass}" fill="none"><circle cx="21" cy="22" r="10" fill="#2563eb"/><circle cx="32" cy="17" r="11" fill="#3b82f6"/><circle cx="43" cy="22" r="10" fill="#2563eb"/></svg>`;
+                case 'afro_orange':
+                    return `<svg viewBox="0 0 64 40" class="${sizeClass}" fill="none"><circle cx="21" cy="22" r="10" fill="#ea580c"/><circle cx="32" cy="17" r="11" fill="#f97316"/><circle cx="43" cy="22" r="10" fill="#ea580c"/></svg>`;
+                case 'afro_pink':
+                    return `<svg viewBox="0 0 64 40" class="${sizeClass}" fill="none"><circle cx="21" cy="22" r="10" fill="#ec4899"/><circle cx="32" cy="17" r="11" fill="#f472b6"/><circle cx="43" cy="22" r="10" fill="#ec4899"/></svg>`;
+                case 'afro_cyan':
+                    return `<svg viewBox="0 0 64 40" class="${sizeClass}" fill="none"><circle cx="21" cy="22" r="10" fill="#06b6d4"/><circle cx="32" cy="17" r="11" fill="#22d3ee"/><circle cx="43" cy="22" r="10" fill="#06b6d4"/></svg>`;
+                case 'hood_red':
+                    return `<svg viewBox="0 0 64 40" class="${sizeClass}" fill="none"><path d="M14 29 C15 11, 49 11, 50 29 Z" fill="#be123c" stroke="#881337" stroke-width="2"/><circle cx="32" cy="21" r="4" fill="#fef08a"/></svg>`;
+                case 'headband':
+                    return `<svg viewBox="0 0 64 40" class="${sizeClass}" fill="none"><rect x="14" y="21" width="36" height="6" rx="2" fill="#1e293b" stroke="#0f172a" stroke-width="1.5"/><path d="M48 24 L57 20 M48 25 L56 29" stroke="#1e293b" stroke-width="2.5" stroke-linecap="round"/></svg>`;
+                case 'sidecap':
+                    return `<svg viewBox="0 0 64 40" class="${sizeClass}" fill="none"><path d="M18 26 C19 13, 45 13, 46 26 Z" fill="#facc15" stroke="#a16207" stroke-width="2"/><path d="M18 25 L10 27" stroke="#facc15" stroke-width="4" stroke-linecap="round"/></svg>`;
+                case 'captain':
+                    return `<svg viewBox="0 0 64 40" class="${sizeClass}" fill="none"><path d="M15 26 L19 13 L45 13 L49 26 Z" fill="#f8fafc" stroke="#334155" stroke-width="2"/><path d="M13 26 L51 27" stroke="#0f172a" stroke-width="3.5" stroke-linecap="round"/><circle cx="32" cy="19" r="3.5" fill="#facc15" stroke="#a16207" stroke-width="1.5"/></svg>`;
+                default:
+                    return '';
+            }
+        }
+
+        function getRandomCard() {
+            if (state.world === 2 && Math.random() < (1 / 132)) {
+                return CARD_CATALOG_W2.find(c => c.id === 'w2_12');
+            }
+
+            const rare231Id = RARE_1_IN_231_IDS[state.world];
+            if (rare231Id && Math.random() < (1 / 231)) {
+                return getCatalog(state.world).find(c => c.id === rare231Id);
+            }
+
+            const excludedId = state.world === 2 ? 'w2_12' : rare231Id;
+            const catalog = getCatalog(state.world).filter(c => c.id !== excludedId);
+            const roll = Math.random();
+            let pool;
+
+            if (roll < 0.14) {
+                pool = catalog.filter(c => c.rarity === 'Shiny');
+            } else if (roll < 0.38) {
+                pool = catalog.filter(c => c.rarity === 'Ultra');
+            } else if (roll < 0.72) {
+                pool = catalog.filter(c => c.rarity === 'Rare');
+            } else {
+                pool = catalog.filter(c => c.rarity === 'Common');
+            }
+
+            if (!pool.length) pool = catalog;
+            return pool[Math.floor(Math.random() * pool.length)];
+        }
+
+        function checkWorldProgression() {
+            if (isWorldComplete(state.world) && state.world < 5) {
+                const nextWorld = state.world + 1;
+                if (!state.unlockedWorlds.includes(nextWorld)) {
+                    state.unlockedWorlds.push(nextWorld);
+                }
+                state.world = nextWorld;
+                state.lastPack = [];
+                const rareNote = RARE_1_IN_231_IDS[nextWorld]
+                    ? ' — features a 1/231 Mythic pull!'
+                    : nextWorld === 2
+                        ? ' — features the 1/132 Mythic London Pin!'
+                        : '!';
+                showBanner(`🎉 World ${nextWorld - 1} completed! Unlocked World ${nextWorld}${rareNote}`, 'mythic');
+            }
+        }
+
+        function openBoosterPack() {
+            const packCost = 30;
+            if (state.coins < packCost) {
+                showBanner('Not enough coins! Play Wild Hunt to earn more coins.', 'warn');
+                return;
+            }
+
+            state.coins -= packCost;
+            const pulled = [];
+            let pulledUltraRare = null;
+            let newCount = 0;
+
+            for (let i = 0; i < 3; i++) {
+                const card = getRandomCard();
+                const isNew = !(state.collection[card.id] > 0);
+                if (isNew) newCount++;
+                state.collection[card.id] = (state.collection[card.id] || 0) + 1;
+                if (card.id === 'w2_12' || Object.values(RARE_1_IN_231_IDS).includes(card.id)) {
+                    pulledUltraRare = card;
+                }
+                pulled.push({ ...card, isNew });
+            }
+
+            state.lastPack = pulled;
+            checkWorldProgression();
+            saveLocalProgress();
+            renderAll();
+
+            if (pulledUltraRare) {
+                const rateLabel = pulledUltraRare.id === 'w2_12' ? '1/132' : '1/231';
+                showBanner(`👑 UNBELIEVABLE! You pulled the ${rateLabel} Mythic ${pulledUltraRare.name}!`, 'mythic');
+            } else if (newCount > 0) {
+                showBanner(`Opened a pack and unlocked ${newCount} new entry!`, 'success');
+            } else {
+                showBanner('Opened a pack! Duplicates stacked in your collection.', 'info');
+            }
+        }
+
+        function renderPackRow() {
+            const container = document.getElementById('packCardsRow');
+            container.innerHTML = '';
+
+            const cardsToShow = state.lastPack.length > 0
+                ? state.lastPack
+                : getCatalog(state.world).slice(0, 3).map(c => ({ ...c, isNew: false, preview: true }));
+
+            cardsToShow.forEach((card, idx) => {
+                const isHolo = card.rarity === 'Shiny' || card.rarity === 'Ultra' || card.rarity === 'Mythic';
+                const textColor = card.textLight ? 'text-white' : 'text-slate-900';
+                const subTextColor = card.textLight ? 'text-white/80' : 'text-slate-600';
+                const hatOverlay = getCostumeHatBadge(card, 'w-11 h-8 sm:w-12 sm:h-9');
+                const is132 = card.id === 'w2_12';
+                const is231 = Object.values(RARE_1_IN_231_IDS).includes(card.id);
+                const isUltraRare = is132 || is231;
+                const rareBadgeText = is132 ? '👑 1/132 Mythic' : is231 ? '👑 1/231 Mythic' : card.rarity;
+
+                const badgeColors = {
+                    Mythic: 'bg-amber-400 text-slate-950 border-amber-200',
+                    Shiny: 'bg-fuchsia-500 text-white border-fuchsia-200',
+                    Ultra: 'bg-indigo-600 text-white border-indigo-300',
+                    Rare: 'bg-sky-600 text-white border-sky-300',
+                    Common: 'bg-slate-700 text-white border-slate-400'
+                };
+
+                const cardEl = document.createElement('div');
+                cardEl.style.animationDelay = `${idx * 75}ms`;
+                cardEl.className = `pop-in holo-card ${isHolo ? 'holo-shimmer' : ''} shrink-0 w-44 sm:w-52 rounded-3xl bg-gradient-to-br ${card.bg} border-2 ${isUltraRare ? 'border-amber-400 ring-4 ring-amber-300/60' : 'border-white/90'} shadow-lg p-3.5 flex flex-col justify-between ${textColor}`;
+
+                cardEl.innerHTML = `
+                    <div class="flex items-center justify-between gap-1 z-10">
+                        <span class="text-[10px] font-black uppercase px-2 py-0.5 rounded-full border ${badgeColors[card.rarity] || badgeColors.Common}">
+                            ${rareBadgeText}
+                        </span>
+                        <span class="text-xs font-black ${subTextColor}">HP ${card.hp}</span>
+                    </div>
+
+                    <div class="flex-1 flex flex-col items-center justify-center my-2 relative z-10">
+                        ${hatOverlay ? `<div class="-mb-3 z-20">${hatOverlay}</div>` : ''}
+                        <div class="w-24 h-24 sm:w-28 sm:h-28 rounded-2xl bg-white/60 backdrop-blur-xs flex items-center justify-center shadow-inner overflow-hidden">
+                            <img
+                                src="${card.img}"
+                                alt="${card.name}"
+                                class="w-full h-full object-contain p-1.5"
+                                onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';"
+                            />
+                            <div class="hidden w-full h-full items-center justify-center text-4xl">
+                                ${card.emoji}
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="z-10 text-center space-y-0.5">
+                        <div class="flex items-center justify-center gap-1">
+                            ${card.isNew ? '<span class="text-[10px] font-black px-1.5 py-0.2 rounded bg-rose-500 text-white">NEW</span>' : ''}
+                            <h3 class="text-xs sm:text-sm font-black truncate">${card.name}</h3>
+                        </div>
+                        <div class="text-[11px] font-bold ${subTextColor} flex items-center justify-center gap-1.5">
+                            <span>${card.emoji}</span>
+                            <span>${card.costume}</span>
+                            ${card.preview ? '<span>• Preview</span>' : `<span>• x${state.collection[card.id] || 1}</span>`}
+                        </div>
+                    </div>
+                `;
+
+                container.appendChild(cardEl);
+            });
+        }
+
+        function renderWantedGrid() {
+            const grid = document.getElementById('wantedGrid');
+            grid.innerHTML = '';
+
+            const catalog = getCatalog(state.world);
+            const unlockedInWorld = catalog.filter(c => (state.collection[c.id] || 0) > 0).length;
+            document.getElementById('worldProgressPill').textContent = `${unlockedInWorld} / ${catalog.length} Unlocked`;
+
+            const rare231Id = RARE_1_IN_231_IDS[state.world];
+            document.getElementById('wantedSubtitle').textContent =
+                state.world === 2
+                    ? 'World 2 Collection — London Pin has a 1/132 pull rate!'
+                    : rare231Id
+                        ? `World ${state.world} Collection — Features a 1/231 Mythic pull!`
+                        : 'World 1 Collection — Unlock all 12 to advance to World 2.';
+
+            catalog.forEach(card => {
+                const ownedCount = state.collection[card.id] || 0;
+                const owned = ownedCount > 0;
+                const is132 = card.id === 'w2_12';
+                const is231 = card.id === rare231Id;
+                const isUltraRare = is132 || is231;
+                const rateLabel = is132 ? '1/132' : is231 ? '1/231' : card.rarity;
+
+                const tile = document.createElement('div');
+                tile.className = `rounded-2xl border p-3 flex flex-col items-center justify-between text-center transition ${
+                    owned
+                        ? `bg-gradient-to-br ${card.bg} ${isUltraRare ? 'border-amber-400 ring-2 ring-amber-300' : 'border-white'} shadow-sm`
+                        : 'bg-slate-100/80 border-slate-200/90'
+                }`;
+
+                tile.innerHTML = `
+                    <div class="w-full flex items-center justify-between text-[10px] font-extrabold mb-1">
+                        <span class="${owned ? 'text-slate-700' : 'text-slate-400'}">
+                            ${rateLabel}
+                        </span>
+                        <span class="px-1.5 py-0.5 rounded-full ${owned ? 'bg-white/75 text-slate-800' : 'bg-slate-200 text-slate-500'}">
+                            ${owned ? `x${ownedCount}` : 'Locked'}
+                        </span>
+                    </div>
+
+                    <div class="relative my-1.5 flex items-center justify-center">
+                        <div class="w-16 h-16 sm:w-20 sm:h-20 rounded-xl ${owned ? 'bg-white/55' : 'bg-slate-200/70'} flex items-center justify-center overflow-hidden">
+                            <img
+                                src="${card.img}"
+                                alt="${card.name}"
+                                class="w-full h-full object-contain p-1 ${owned ? '' : 'grayscale brightness-0 opacity-25'}"
+                                onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';"
+                            />
+                            <div class="hidden w-full h-full items-center justify-center text-2xl ${owned ? '' : 'opacity-30'}">
+                                ${owned ? card.emoji : '❓'}
+                            </div>
+                        </div>
+                        ${owned ? `<div class="relative z-10 -ml-3 -mt-12">${getCostumeHatBadge(card, 'w-7 h-5 sm:w-8 sm:h-6')}</div>` : ''}
+                    </div>
+
+                    <div class="w-full">
+                        <div class="text-[11px] sm:text-xs font-black text-slate-900 truncate">
+                            ${owned || isUltraRare ? card.name : '???'}
+                        </div>
+                        <div class="text-[10px] font-bold text-slate-500 flex items-center justify-center gap-1 mt-0.5">
+                            <span>${owned ? card.emoji : '•'}</span>
+                            ${owned && card.hatType ? getCostumeHatBadge(card, 'w-4 h-3') : `<span>${owned ? card.costume : ''}</span>`}
+                        </div>
+                    </div>
+                `;
+
+                grid.appendChild(tile);
+            });
+        }
+
+        function renderLeaderboard() {
+            const list = document.getElementById('leaderboardList');
+            if (!list) return;
+            list.innerHTML = '';
+
+            const nameInput = document.getElementById('playerNameInput');
+            const avatarSelect = document.getElementById('playerAvatarSelect');
+            if (nameInput && document.activeElement !== nameInput) {
+                nameInput.value = state.player.name;
+            }
+            if (avatarSelect && document.activeElement !== avatarSelect) {
+                avatarSelect.value = state.player.avatar;
+            }
+
+            const yourTotalCards = getTotalCardsOwned();
+            const yourUniqueCards = getTotalUniqueCardsOwned();
+
+            const entries = [
+                {
+                    id: 'you',
+                    name: state.player.name,
+                    handle: state.player.handle,
+                    avatar: state.player.avatar,
+                    totalCards: yourTotalCards,
+                    uniqueCards: yourUniqueCards,
+                    world: state.world,
+                    isPlayer: true
+                },
+                ...PLAYER_LEADERBOARD.map(p => ({
+                    id: p.id,
+                    name: p.name,
+                    handle: p.handle,
+                    avatar: p.avatar,
+                    totalCards: p.baseCards,
+                    uniqueCards: p.uniqueCards,
+                    world: p.world,
+                    isPlayer: false
+                }))
+            ].sort((a, b) => {
+                if (b.totalCards !== a.totalCards) return b.totalCards - a.totalCards;
+                if (b.uniqueCards !== a.uniqueCards) return b.uniqueCards - a.uniqueCards;
+                return a.isPlayer ? -1 : 1;
+            });
+
+            const playerRankIndex = entries.findIndex(e => e.isPlayer);
+            const rankBadge = document.getElementById('playerRankBadge');
+            if (rankBadge && playerRankIndex >= 0) {
+                rankBadge.textContent = `Rank #${playerRankIndex + 1} of ${entries.length} Players`;
+            }
+
+            entries.forEach((entry, index) => {
+                const rank = index + 1;
+                const medal = rank === 1 ? '🥇' : rank === 2 ? '🥈' : rank === 3 ? '🥉' : `#${rank}`;
+
+                const row = document.createElement('div');
+                row.className = `rounded-2xl border p-3 sm:p-4 flex items-center justify-between gap-3 transition ${
+                    entry.isPlayer
+                        ? 'bg-gradient-to-r from-amber-50 via-yellow-50 to-sky-50 border-amber-300 shadow-xs'
+                        : 'bg-slate-50/90 border-slate-200/80'
+                }`;
+
+                row.innerHTML = `
+                    <div class="flex items-center gap-3 min-w-0">
+                        <div class="w-9 h-9 rounded-xl bg-white border border-slate-200 flex items-center justify-center font-black text-xs sm:text-sm text-slate-800 shrink-0">
+                            ${medal}
+                        </div>
+                        <div class="w-10 h-10 rounded-2xl bg-white border border-slate-200 flex items-center justify-center text-xl shrink-0">
+                            ${entry.avatar}
+                        </div>
+                        <div class="min-w-0">
+                            <div class="flex items-center gap-2 flex-wrap">
+                                <span class="font-black text-sm sm:text-base text-slate-900 truncate">${entry.name}</span>
+                                <span class="text-[11px] font-bold text-slate-400 truncate">${entry.handle}</span>
+                                ${entry.isPlayer ? '<span class="text-[10px] font-black px-2 py-0.5 rounded-full bg-amber-300 text-slate-900">YOU</span>' : ''}
+                            </div>
+                            <div class="text-[11px] sm:text-xs font-semibold text-slate-500">
+                                World ${entry.world} • ${entry.uniqueCards} unique unlocked
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="text-right shrink-0">
+                        <div class="text-base sm:text-xl font-black text-slate-900">
+                            ${entry.totalCards}
+                        </div>
+                        <div class="text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wide text-slate-500">
+                            ${entry.totalCards === 1 ? 'Card' : 'Cards'}
+                        </div>
+                    </div>
+                `;
+
+                list.appendChild(row);
+            });
+        }
+
+        function setActiveTab(tab) {
+            state.activeTab = tab;
+            const sections = {
+                packs: document.getElementById('sectionPacks'),
+                hunt: document.getElementById('sectionHunt'),
+                wanted: document.getElementById('sectionWanted'),
+                leaderboard: document.getElementById('sectionLeaderboard')
+            };
+            const buttons = {
+                packs: document.getElementById('tabPacks'),
+                hunt: document.getElementById('tabHunt'),
+                wanted: document.getElementById('tabWanted'),
+                leaderboard: document.getElementById('tabLeaderboard')
+            };
+
+            Object.keys(sections).forEach(key => {
+                sections[key].classList.toggle('hidden', key !== tab);
+                if (key === tab) {
+                    buttons[key].className = 'flex-1 sm:flex-none px-4 py-2 rounded-xl text-xs sm:text-sm font-extrabold bg-slate-900 text-white shadow-xs transition cursor-pointer whitespace-nowrap';
+                } else {
+                    buttons[key].className = 'flex-1 sm:flex-none px-4 py-2 rounded-xl text-xs sm:text-sm font-extrabold bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 transition cursor-pointer whitespace-nowrap';
+                }
+            });
+
+            if (tab === 'hunt') {
+                resizeHuntCanvas();
+            } else if (tab === 'leaderboard') {
+                renderLeaderboard();
+            }
+        }
+
+        function renderHeaderStats() {
+            const allCards = Object.values(WORLD_CATALOGS).flat();
+            const totalUnlocked = allCards.filter(c => (state.collection[c.id] || 0) > 0).length;
+            const totalCatalog = allCards.length;
+
+            document.getElementById('coinCount').textContent = state.coins;
+            document.getElementById('unlockedCount').textContent = `${totalUnlocked}/${totalCatalog}`;
+            document.getElementById('worldBadge').textContent = `World ${state.world}`;
+
+            const rare231Id = RARE_1_IN_231_IDS[state.world];
+            document.getElementById('packSectionTitle').textContent =
+                `Opening Results — World ${state.world} Pack`;
+
+            document.getElementById('packSectionDesc').textContent =
+                state.world === 2
+                    ? 'Hunt for pins & costume variants — London Pin is a 1/132 Mythic pull!'
+                    : rare231Id
+                        ? `Costume packs for World ${state.world} — features a 1/231 Mythic pull!`
+                        : 'Unlock all 12 World 1 cards to automatically unlock World 2.';
+
+            const toggleBtn = document.getElementById('worldToggleBtn');
+            if (state.unlockedWorlds.length > 1) {
+                toggleBtn.classList.remove('hidden');
+                const currentIdx = state.unlockedWorlds.indexOf(state.world);
+                const nextUnlockedWorld = state.unlockedWorlds[(currentIdx + 1) % state.unlockedWorlds.length];
+                toggleBtn.textContent = `World ${state.world} → W${nextUnlockedWorld}`;
+            } else {
+                toggleBtn.classList.add('hidden');
+            }
+        }
+
+        function renderAll() {
+            renderHeaderStats();
+            renderPackRow();
+            renderWantedGrid();
+            renderLeaderboard();
+        }
+
+        const huntCanvas = document.getElementById('huntCanvas');
+        const ctx = huntCanvas.getContext('2d');
+        const handMotionCanvas = document.createElement('canvas');
+        handMotionCanvas.width = 96;
+        handMotionCanvas.height = 72;
+        const handMotionCtx = handMotionCanvas.getContext('2d', { willReadFrequently: true });
+
+        const huntState = {
+            running: false,
+            arEnabled: false,
+            arStream: null,
+            timeLeft: 30,
+            score: 0,
+            targets: [],
+            particles: [],
+            imageCache: {},
+            timerInterval: null,
+            spawnInterval: null,
+            lastFrame: 0,
+            handAttractor: {
+                active: false,
+                x: 0,
+                y: 0,
+                confidence: 0,
+                prevFrame: null,
+                lastSampleTime: 0
+            }
+        };
+
+        const arVideoEl = document.getElementById('arCameraVideo');
+        const arCameraBtn = document.getElementById('arCameraBtn');
+
+        function setArButtonState(active) {
+            huntState.arEnabled = active;
+            if (active) {
+                arCameraBtn.textContent = '📷 AR On';
+                arCameraBtn.className = 'px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white border border-emerald-500 font-extrabold text-xs sm:text-sm transition cursor-pointer shadow-xs';
+                arVideoEl.classList.remove('hidden');
+            } else {
+                arCameraBtn.textContent = '📷 AR Camera';
+                arCameraBtn.className = 'px-3 py-2 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 font-extrabold text-xs sm:text-sm transition cursor-pointer';
+                arVideoEl.classList.add('hidden');
+            }
+        }
+
+        function stopArCamera() {
+            if (huntState.arStream) {
+                huntState.arStream.getTracks().forEach(track => track.stop());
+                huntState.arStream = null;
+            }
+            arVideoEl.srcObject = null;
+            huntState.handAttractor.active = false;
+            huntState.handAttractor.confidence = 0;
+            huntState.handAttractor.prevFrame = null;
+            setArButtonState(false);
+        }
+
+        function detectHandInCameraFrame(canvasWidth, canvasHeight, nowMs) {
+            const attractor = huntState.handAttractor;
+            if (!huntState.arEnabled || !arVideoEl || arVideoEl.readyState < 2) {
+                attractor.confidence = Math.max(0, attractor.confidence - 0.12);
+                attractor.active = attractor.confidence > 0.25;
+                return;
+            }
+
+            if (nowMs - attractor.lastSampleTime < 55) {
+                return;
+            }
+            attractor.lastSampleTime = nowMs;
+
+            const mw = handMotionCanvas.width;
+            const mh = handMotionCanvas.height;
+            handMotionCtx.drawImage(arVideoEl, 0, 0, mw, mh);
+            const frame = handMotionCtx.getImageData(0, 0, mw, mh);
+            const data = frame.data;
+            const prev = attractor.prevFrame;
+
+            let sumX = 0;
+            let sumY = 0;
+            let weightSum = 0;
+
+            for (let y = 2; y < mh - 2; y += 2) {
+                for (let x = 2; x < mw - 2; x += 2) {
+                    const idx = (y * mw + x) * 4;
+                    const r = data[idx];
+                    const g = data[idx + 1];
+                    const b = data[idx + 2];
+
+                    const isSkin =
+                        r > 80 && g > 40 && b > 20 &&
+                        r > g && r > b &&
+                        (r - g) > 12 &&
+                        Math.abs(r - g) < 130 &&
+                        (Math.max(r, g, b) - Math.min(r, g, b)) > 15;
+
+                    let motionScore = 0;
+                    if (prev) {
+                        const diff =
+                            Math.abs(r - prev[idx]) +
+                            Math.abs(g - prev[idx + 1]) +
+                            Math.abs(b - prev[idx + 2]);
+                        if (diff > 20) {
+                            motionScore = Math.min(3.0, diff / 35);
+                        }
+                    }
+
+                    if (isSkin || motionScore > 0.45) {
+                        const weight = (isSkin ? 1.5 : 0) + motionScore * 1.4;
+                        sumX += x * weight;
+                        sumY += y * weight;
+                        weightSum += weight;
+                    }
+                }
+            }
+
+            attractor.prevFrame = new Uint8ClampedArray(data);
+
+            if (weightSum >= 12) {
+                const normX = sumX / weightSum / mw;
+                const normY = sumY / weightSum / mh;
+                const targetX = normX * canvasWidth;
+                const targetY = normY * canvasHeight;
+
+                if (!attractor.active) {
+                    attractor.x = targetX;
+                    attractor.y = targetY;
+                } else {
+                    attractor.x += (targetX - attractor.x) * 0.65;
+                    attractor.y += (targetY - attractor.y) * 0.65;
+                }
+                attractor.confidence = Math.min(1, attractor.confidence + 0.35);
+                attractor.active = true;
+            } else {
+                attractor.confidence = Math.max(0, attractor.confidence - 0.12);
+            }
+            attractor.active = attractor.confidence > 0.2;
+        }
+
+        async function toggleArCamera() {
+            if (huntState.arEnabled) {
+                stopArCamera();
+                showBanner('AR Camera turned off.', 'info');
+                return;
+            }
+
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                showBanner('Camera access is not supported in this browser.', 'warn');
+                return;
+            }
+
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({
+                    video: { facingMode: { ideal: 'environment' } },
+                    audio: false
+                });
+                huntState.arStream = stream;
+                arVideoEl.srcObject = stream;
+                await arVideoEl.play();
+                setArButtonState(true);
+                showBanner('📷 AR Camera live! Hold out your hand to attract Pokémon & tap to catch!', 'success');
+            } catch (err) {
+                stopArCamera();
+                showBanner('Could not access camera. Check browser camera permissions.', 'warn');
+            }
+        }
+
+        function getHuntSprite(url) {
+            if (!huntState.imageCache[url]) {
+                const img = new Image();
+                img.src = url;
+                huntState.imageCache[url] = img;
+            }
+            return huntState.imageCache[url];
+        }
+
+        function resizeHuntCanvas() {
+            const rect = huntCanvas.parentElement ? huntCanvas.parentElement.getBoundingClientRect() : huntCanvas.getBoundingClientRect();
+            const width = Math.max(240, Math.floor(rect.width || huntCanvas.clientWidth || 600));
+            const height = Math.max(260, Math.floor(rect.height || huntCanvas.clientHeight || 400));
+            const dpr = window.devicePixelRatio || 1;
+            huntCanvas.width = Math.floor(width * dpr);
+            huntCanvas.height = Math.floor(height * dpr);
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        }
+
+        function spawnHuntTarget() {
+            const rect = huntCanvas.parentElement.getBoundingClientRect();
+            const catalog = getCatalog(state.world);
+            const card = catalog[Math.floor(Math.random() * catalog.length)];
+            const radius = window.innerWidth < 640 ? 28 : 34;
+            const margin = radius + 16;
+            const x = margin + Math.random() * Math.max(40, rect.width - margin * 2);
+            const y = margin + Math.random() * Math.max(40, rect.height - margin * 2);
+            const speed = (window.innerWidth < 640 ? 55 : 75) + Math.random() * 55;
+            const angle = Math.random() * Math.PI * 2;
+
+            getHuntSprite(card.img);
+            huntState.targets.push({
+                card,
+                x,
+                y,
+                vx: Math.cos(angle) * speed,
+                vy: Math.sin(angle) * speed,
+                radius,
+                life: 4.5
+            });
+        }
+
+        function startHunt() {
+            clearInterval(huntState.timerInterval);
+            clearInterval(huntState.spawnInterval);
+            resizeHuntCanvas();
+
+            huntState.running = true;
+            huntState.timeLeft = 30;
+            huntState.score = 0;
+            huntState.targets = [];
+            huntState.particles = [];
+
+            document.getElementById('huntTimer').textContent = huntState.timeLeft;
+            document.getElementById('huntScore').textContent = huntState.score;
+            document.getElementById('startHuntBtn').textContent = 'Restart Hunt';
+
+            const initialSpawns = huntState.arEnabled ? 8 : 4;
+            for (let i = 0; i < initialSpawns; i++) spawnHuntTarget();
+
+            const spawnDelayMs = huntState.arEnabled ? 420 : 850;
+            const maxTargets = huntState.arEnabled ? 14 : 7;
+
+            huntState.spawnInterval = setInterval(() => {
+                if (huntState.running && huntState.targets.length < maxTargets) {
+                    spawnHuntTarget();
+                }
+            }, spawnDelayMs);
+
+            huntState.timerInterval = setInterval(() => {
+                if (!huntState.running) return;
+                huntState.timeLeft -= 1;
+                document.getElementById('huntTimer').textContent = Math.max(0, huntState.timeLeft);
+
+                if (huntState.timeLeft <= 0) {
+                    huntState.running = false;
+                    clearInterval(huntState.timerInterval);
+                    clearInterval(huntState.spawnInterval);
+                    document.getElementById('startHuntBtn').textContent = 'Play Again';
+                    const earnedCoins = 15 + huntState.score * 5;
+                    state.coins += earnedCoins;
+                    saveLocalProgress();
+                    renderAll();
+                    showBanner(`Hunt complete! Caught ${huntState.score} Pokémon and earned +${earnedCoins} coins!`, 'success');
+                }
+            }, 1000);
+        }
+
+        function handleHuntTap(clientX, clientY) {
+            if (!huntState.running) return;
+            const rect = huntCanvas.getBoundingClientRect();
+            const px = clientX - rect.left;
+            const py = clientY - rect.top;
+
+            for (let i = huntState.targets.length - 1; i >= 0; i--) {
+                const t = huntState.targets[i];
+                const hitRadius = t.radius * 1.25;
+                if (Math.hypot(px - t.x, py - t.y) <= hitRadius) {
+                    huntState.targets.splice(i, 1);
+                    huntState.score += 1;
+                    document.getElementById('huntScore').textContent = huntState.score;
+
+                    soundtrack.playTone(784, 0.12, 'triangle', 0.55, 0);
+                    soundtrack.playTone(1046.5, 0.16, 'sine', 0.45, 0.06);
+
+                    for (let p = 0; p < 10; p++) {
+                        const angle = (Math.PI * 2 * p) / 10;
+                        const speed = 70 + Math.random() * 90;
+                        huntState.particles.push({
+                            x: t.x,
+                            y: t.y,
+                            vx: Math.cos(angle) * speed,
+                            vy: Math.sin(angle) * speed,
+                            alpha: 1
+                        });
+                    }
+                    break;
+                }
+            }
+        }
+
+        huntCanvas.addEventListener('click', (e) => {
+            handleHuntTap(e.clientX, e.clientY);
+        });
+        huntCanvas.addEventListener('touchstart', (e) => {
+            if (e.touches.length > 0) {
+                e.preventDefault();
+                handleHuntTap(e.touches[0].clientX, e.touches[0].clientY);
+            }
+        }, { passive: false });
+
+        function updateAndDrawHunt(now) {
+            const currentMs = now || performance.now();
+            const dt = Math.min(0.05, (currentMs - (huntState.lastFrame || currentMs)) / 1000);
+            huntState.lastFrame = currentMs;
+
+            const rect = huntCanvas.parentElement ? huntCanvas.parentElement.getBoundingClientRect() : huntCanvas.getBoundingClientRect();
+            const w = Math.max(240, rect.width || huntCanvas.clientWidth || 600);
+            const h = Math.max(260, rect.height || huntCanvas.clientHeight || 400);
+
+            detectHandInCameraFrame(w, h, currentMs);
+
+            ctx.clearRect(0, 0, w, h);
+
+            if (!huntState.arEnabled) {
+                ctx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.arc(w / 2, h / 2, Math.min(w, h) * 0.28, 0, Math.PI * 2);
+                ctx.stroke();
+            } else {
+                ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+                ctx.lineWidth = 2;
+                ctx.strokeRect(14, 14, w - 28, h - 28);
+
+                if (huntState.handAttractor.active) {
+                    const hx = huntState.handAttractor.x;
+                    const hy = huntState.handAttractor.y;
+                    const pulseRadius = 36 + Math.sin(currentMs * 0.008) * 6;
+
+                    const grad = ctx.createRadialGradient(hx, hy, 4, hx, hy, pulseRadius * 1.5);
+                    grad.addColorStop(0, 'rgba(250, 204, 21, 0.45)');
+                    grad.addColorStop(0.6, 'rgba(56, 189, 248, 0.22)');
+                    grad.addColorStop(1, 'rgba(56, 189, 248, 0)');
+                    ctx.fillStyle = grad;
+                    ctx.beginPath();
+                    ctx.arc(hx, hy, pulseRadius * 1.5, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    ctx.strokeStyle = 'rgba(250, 204, 21, 0.9)';
+                    ctx.lineWidth = 2.5;
+                    ctx.setLineDash([6, 4]);
+                    ctx.beginPath();
+                    ctx.arc(hx, hy, pulseRadius, 0, Math.PI * 2);
+                    ctx.stroke();
+                    ctx.setLineDash([]);
+                }
+            }
+
+            if (!huntState.running) {
+                ctx.fillStyle = huntState.arEnabled ? 'rgba(255, 255, 255, 0.92)' : 'rgba(15, 23, 42, 0.65)';
+                ctx.font = '800 18px Inter, sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText(
+                    huntState.arEnabled
+                        ? 'AR Ready — Hold out your hand to attract Pokémon & tap to catch!'
+                        : 'Press "Start Hunt" to catch wandering Pokémon!',
+                    w / 2,
+                    h / 2
+                );
+            } else {
+                for (let i = huntState.targets.length - 1; i >= 0; i--) {
+                    const t = huntState.targets[i];
+
+                    if (huntState.arEnabled && huntState.handAttractor.active) {
+                        const dx = huntState.handAttractor.x - t.x;
+                        const dy = huntState.handAttractor.y - t.y;
+                        const dist = Math.hypot(dx, dy) || 1;
+                        const pullStrength = dist > 20 ? 520 : 140;
+                        t.vx += (dx / dist) * pullStrength * dt * 5.2;
+                        t.vy += (dy / dist) * pullStrength * dt * 5.2;
+
+                        const maxSpeed = 380;
+                        const curSpeed = Math.hypot(t.vx, t.vy);
+                        if (curSpeed > maxSpeed) {
+                            t.vx = (t.vx / curSpeed) * maxSpeed;
+                            t.vy = (t.vy / curSpeed) * maxSpeed;
+                        }
+                    }
+
+                    t.x += t.vx * dt;
+                    t.y += t.vy * dt;
+                    t.life -= dt;
+
+                    if (t.x < t.radius + 10) { t.x = t.radius + 10; t.vx = Math.abs(t.vx); }
+                    if (t.x > w - t.radius - 10) { t.x = w - t.radius - 10; t.vx = -Math.abs(t.vx); }
+                    if (t.y < t.radius + 10) { t.y = t.radius + 10; t.vy = Math.abs(t.vy); }
+                    if (t.y > h - t.radius - 10) { t.y = h - t.radius - 10; t.vy = -Math.abs(t.vy); }
+
+                    if (t.life <= 0) {
+                        huntState.targets.splice(i, 1);
+                        continue;
+                    }
+
+                    ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+                    ctx.beginPath();
+                    ctx.arc(t.x, t.y, t.radius, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.lineWidth = 3;
+                    ctx.strokeStyle = '#38bdf8';
+                    ctx.stroke();
+
+                    const sprite = getHuntSprite(t.card.img);
+                    if (sprite.complete && sprite.naturalWidth > 0) {
+                        const size = t.radius * 1.45;
+                        ctx.drawImage(sprite, t.x - size / 2, t.y - size / 2, size, size);
+                    } else {
+                        ctx.font = `${Math.floor(t.radius * 1.1)}px sans-serif`;
+                        ctx.textAlign = 'center';
+                        ctx.textBaseline = 'middle';
+                        ctx.fillText(t.card.emoji, t.x, t.y);
+                    }
+
+                    if (t.card.hatType) {
+                        const hatW = Math.max(24, Math.floor(t.radius * 1.05));
+                        const hatH = Math.floor(hatW * 0.625);
+                        const hatMarkup = getPikachuHatSvg(t.card.hatType, '');
+                        if (hatMarkup) {
+                            const svgUrl = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(
+                                hatMarkup.replace('class=""', `width="${hatW}" height="${hatH}"`)
+                            )}`;
+                            let hatImg = huntState.imageCache[svgUrl];
+                            if (!hatImg) {
+                                hatImg = new Image();
+                                hatImg.src = svgUrl;
+                                huntState.imageCache[svgUrl] = hatImg;
+                            }
+                            if (hatImg.complete && hatImg.naturalWidth > 0) {
+                                ctx.drawImage(hatImg, t.x - hatW / 2, t.y - t.radius * 1.15, hatW, hatH);
+                            }
+                        }
+                    } else if (t.card.costume) {
+                        ctx.font = `${Math.max(16, Math.floor(t.radius * 0.65))}px sans-serif`;
+                        ctx.textAlign = 'center';
+                        ctx.textBaseline = 'middle';
+                        ctx.fillText(t.card.costume, t.x, t.y - t.radius * 0.78);
+                    }
+                }
+            }
+
+            for (let i = huntState.particles.length - 1; i >= 0; i--) {
+                const p = huntState.particles[i];
+                p.x += p.vx * dt;
+                p.y += p.vy * dt;
+                p.alpha -= dt * 2.2;
+                if (p.alpha <= 0) {
+                    huntState.particles.splice(i, 1);
+                    continue;
+                }
+                ctx.fillStyle = `rgba(250, 204, 21, ${p.alpha})`;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, 5, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            requestAnimationFrame(updateAndDrawHunt);
+        }
+
+        document.getElementById('openPackBtn').addEventListener('click', openBoosterPack);
+        document.getElementById('nextPackBtn').addEventListener('click', openBoosterPack);
+        document.getElementById('tabPacks').addEventListener('click', () => setActiveTab('packs'));
+        document.getElementById('tabHunt').addEventListener('click', () => setActiveTab('hunt'));
+        document.getElementById('tabWanted').addEventListener('click', () => setActiveTab('wanted'));
+        document.getElementById('tabLeaderboard').addEventListener('click', () => setActiveTab('leaderboard'));
+        document.getElementById('savePlayerBtn').addEventListener('click', savePlayerProfile);
+        document.getElementById('playerNameInput').addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') savePlayerProfile();
+        });
+        document.getElementById('arCameraBtn').addEventListener('click', toggleArCamera);
+        document.getElementById('startHuntBtn').addEventListener('click', startHunt);
+        document.getElementById('musicToggleBtn').addEventListener('click', () => soundtrack.toggle());
+
+        ['pointerdown', 'keydown'].forEach(evtName => {
+            window.addEventListener(evtName, () => {
+                if (soundtrack.enabled) {
+                    soundtrack.start();
+                }
+            }, { passive: true });
+        });
+
+        document.getElementById('worldToggleBtn').addEventListener('click', () => {
+            if (state.unlockedWorlds.length <= 1) return;
+            const currentIdx = state.unlockedWorlds.indexOf(state.world);
+            state.world = state.unlockedWorlds[(currentIdx + 1) % state.unlockedWorlds.length];
+            state.lastPack = [];
+            saveLocalProgress();
+            renderAll();
+            showBanner(`Switched to World ${state.world}!`, 'info');
+        });
+
+        window.addEventListener('resize', () => {
+            if (state.activeTab === 'hunt') {
+                resizeHuntCanvas();
+            }
+        });
+
+        window.addEventListener('beforeunload', () => {
+            saveLocalProgress();
+            stopArCamera();
+        });
+
+        window.onload = function () {
+            loadLocalProgress();
+            soundtrack.updateButtonUI();
+            renderAll();
+            resizeHuntCanvas();
+            requestAnimationFrame(updateAndDrawHunt);
+
+            const sourceArea = document.getElementById('rawHtmlSourceArea');
+            const copyBtn = document.getElementById('copyRawSourceBtn');
+            if (sourceArea) {
+                sourceArea.value = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+            }
+            if (copyBtn && sourceArea) {
+                copyBtn.addEventListener('click', async () => {
+                    sourceArea.focus();
+                    sourceArea.select();
+                    try {
+                        if (navigator.clipboard && navigator.clipboard.writeText) {
+                            await navigator.clipboard.writeText(sourceArea.value);
+                            showBanner('Copied raw HTML text to clipboard!', 'success');
+                        } else {
+                            document.execCommand('copy');
+                            showBanner('Selected raw HTML text — tap Copy!', 'info');
+                        }
+                    } catch (err) {
+                        showBanner('Selected raw HTML text — tap Copy on your phone!', 'info');
+                    }
+                });
+            }
+        };
+    </script>
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, getDoc, setDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'spark-and-hunt-default';
+        let db = null;
+        let auth = null;
+        let currentUser = null;
+        let saveTimeout = null;
+        let isHydrating = false;
+
+        function getSaveDocRef() {
+            if (!db || !currentUser) return null;
+            return doc(db, 'artifacts', appId, 'users', currentUser.uid, 'gameState', 'progress');
+        }
+
+        function buildSerializableState() {
+            return {
+                world: Number(state.world) || 1,
+                unlockedWorlds: Array.isArray(state.unlockedWorlds) && state.unlockedWorlds.length
+                    ? state.unlockedWorlds.map(Number)
+                    : [1],
+                coins: Number(state.coins) || 0,
+                collection: { ...(state.collection || {}) },
+                player: {
+                    name: String(state.player?.name || 'Player 1').slice(0, 18),
+                    handle: String(state.player?.handle || '@player01').slice(0, 20),
+                    avatar: String(state.player?.avatar || '⚡')
+                },
+                updatedAt: Date.now()
+            };
+        }
+
+        async function persistProgressNow() {
+            saveLocalProgress();
+            if (isHydrating) return;
+            const ref = getSaveDocRef();
+            if (!ref) return;
+            try {
+                await setDoc(ref, buildSerializableState(), { merge: true });
+            } catch (err) {
+                console.warn('Could not save progress:', err);
+            }
+        }
+
+        function scheduleSaveProgress(delayMs = 150) {
+            saveLocalProgress();
+            if (isHydrating) return;
+            if (saveTimeout) {
+                clearTimeout(saveTimeout);
+            }
+            saveTimeout = setTimeout(() => {
+                persistProgressNow();
+            }, delayMs);
+        }
+
+        function applySavedProgress(data) {
+            if (!data || typeof data !== 'object') return;
+            isHydrating = true;
+            try {
+                if (typeof data.world === 'number' && data.world >= 1 && data.world <= 5) {
+                    state.world = data.world;
+                }
+                if (Array.isArray(data.unlockedWorlds) && data.unlockedWorlds.length > 0) {
+                    state.unlockedWorlds = data.unlockedWorlds
+                        .map(w => Number(w))
+                        .filter(w => w >= 1 && w <= 5);
+                    if (!state.unlockedWorlds.includes(state.world)) {
+                        state.unlockedWorlds.push(state.world);
+                    }
+                }
+                if (typeof data.coins === 'number' && !Number.isNaN(data.coins)) {
+                    state.coins = Math.max(0, Math.floor(data.coins));
+                }
+                if (data.collection && typeof data.collection === 'object') {
+                    const cleanCollection = {};
+                    Object.entries(data.collection).forEach(([cardId, count]) => {
+                        const num = Number(count);
+                        if (num > 0) cleanCollection[cardId] = Math.floor(num);
+                    });
+                    state.collection = cleanCollection;
+                }
+                if (data.player && typeof data.player === 'object') {
+                    state.player = {
+                        name: String(data.player.name || 'Player 1').slice(0, 18),
+                        handle: String(data.player.handle || formatPlayerHandle(data.player.name || 'Player 1')),
+                        avatar: String(data.player.avatar || '⚡')
+                    };
+                }
+                state.lastPack = [];
+                saveLocalProgress();
+                renderAll();
+            } finally {
+                isHydrating = false;
+            }
+        }
+
+        async function initCloudProgress() {
+            if (typeof __firebase_config === 'undefined' || !__firebase_config) {
+                return;
+            }
+
+            try {
+                const firebaseConfig = JSON.parse(__firebase_config);
+                const app = initializeApp(firebaseConfig);
+                auth = getAuth(app);
+                db = getFirestore(app);
+
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    await signInWithCustomToken(auth, __initial_auth_token);
+                } else {
+                    await signInAnonymously(auth);
+                }
+
+                currentUser = auth.currentUser;
+                if (!currentUser) return;
+
+                const ref = getSaveDocRef();
+                const snap = await getDoc(ref);
+                if (snap.exists()) {
+                    applySavedProgress(snap.data());
+                } else {
+                    await persistProgressNow();
+                }
+
+                const origOpenPack = window.openBoosterPack || openBoosterPack;
+                if (typeof openBoosterPack === 'function') {
+                    const wrappedOpen = function () {
+                        const res = origOpenPack.apply(this, arguments);
+                        scheduleSaveProgress(100);
+                        return res;
+                    };
+                    document.getElementById('openPackBtn').removeEventListener('click', openBoosterPack);
+                    document.getElementById('nextPackBtn').removeEventListener('click', openBoosterPack);
+                    document.getElementById('openPackBtn').addEventListener('click', wrappedOpen);
+                    document.getElementById('nextPackBtn').addEventListener('click', wrappedOpen);
+                }
+
+                document.getElementById('savePlayerBtn').addEventListener('click', () => {
+                    scheduleSaveProgress(100);
+                });
+
+                document.getElementById('worldToggleBtn').addEventListener('click', () => {
+                    scheduleSaveProgress(100);
+                });
+
+                setInterval(() => {
+                    if (state.activeTab === 'hunt' && huntState.running) {
+                        scheduleSaveProgress(100);
+                    }
+                }, 4000);
+
+                window.addEventListener('pagehide', () => {
+                    persistProgressNow();
+                });
+                document.addEventListener('visibilitychange', () => {
+                    if (document.visibilityState === 'hidden') {
+                        persistProgressNow();
+                    }
+                });
+            } catch (err) {
+                console.warn('Cloud progress initialization failed:', err);
+            }
+        }
+
+        initCloudProgress();
+    </script>
+</body>
+</html>
+```
